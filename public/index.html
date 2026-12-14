@@ -29,7 +29,7 @@
 
     <section class="card">
       <div class="section-head">
-        <h2>Tous les duos</h2>
+        <h2>Tous les duos <span class="muted small">(clique sur un duo pour sa fiche)</span></h2>
         <div class="legend">
           <span><i class="dot done"></i>validé</span>
           <span><i class="dot current"></i>en cours</span>
@@ -50,18 +50,11 @@
     </section>
   </main>
 
-  <!-- Saisie manuelle -->
-  <dialog id="dlgResult">
-    <form method="dialog" id="formResult">
-      <h3 id="resultTitle">Victoire !</h3>
-      <div id="resultDuo"></div>
-      <div id="resultChampPick"></div>
-      <p class="muted">Qui jouait ADC ? (facultatif)</p>
-      <div id="resultRoles" class="roles"></div>
-      <menu>
-        <button value="cancel" class="btn ghost">Annuler</button>
-        <button value="ok" class="btn" id="resultOk">Enregistrer</button>
-      </menu>
+  <!-- Fiche d'un duo -->
+  <dialog id="dlgDuo" class="wide">
+    <form method="dialog">
+      <div id="duoBody"></div>
+      <menu><button value="close" class="btn ghost">Fermer</button></menu>
     </form>
   </dialog>
 

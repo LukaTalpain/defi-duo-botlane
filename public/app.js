@@ -6,7 +6,6 @@ const QUEUES = { 400: 'Draft', 420: 'Solo/Duo', 430: 'Blind', 440: 'Flex', 490: 
 
 let S = null; // état renvoyé par le serveur
 let byKey = {};
-let pending = null; // résultat manuel en cours de saisie
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -68,9 +67,7 @@ function render() {
 function renderHero() {
   const { duos, currentIndex, currentLosses, finished } = S;
   if (finished) {
-    $('#hero').innerHTML = `<div class="finished">🏆 Défi terminé ! ${duos.length} duos validés.</div>
-      <div class="hero-side"><button class="btn ghost" id="btnUndo">↶ Annuler la dernière partie</button></div>`;
-    $('#btnUndo').onclick = undo;
+    $('#hero').innerHTML = `<div class="finished">🏆 Défi terminé ! ${duos.length} duos validés.</div>`;
     return;
   }
   const d = duos[currentIndex];
@@ -95,15 +92,9 @@ function renderHero() {
         <div class="num ${currentLosses ? '' : 'zero'}">${currentLosses}</div>
         <div class="lbl">défaite${currentLosses > 1 ? 's' : ''} sur ce duo</div>
       </div>
-      <div class="hero-buttons">
-        <button class="btn win" id="btnWin">✔ Victoire</button>
-        <button class="btn loss" id="btnLoss">✖ Défaite</button>
-      </div>
-      <button class="btn ghost" id="btnUndo" ${S.games.length ? '' : 'disabled'}>↶ Annuler la dernière partie</button>
+      <button class="btn ghost" id="btnHeroDetail">📊 Fiche du duo</button>
     </div>`;
-  $('#btnWin').onclick = () => openResult(true);
-  $('#btnLoss').onclick = () => openResult(false);
-  $('#btnUndo').onclick = undo;
+  $('#btnHeroDetail').onclick = () => openDuo(currentIndex);
 }
 
 // Duos validés ou commencés en avance (le duo actuel était banni ou pris en face).
@@ -165,11 +156,12 @@ function renderGrid() {
     const l = S.lossesByDuo[d.index] || 0;
     const hit = q && d.champs.some((k) => champ(k).name.toLowerCase().includes(q));
     const badge = cls === 'done' ? `<span class="badge ok">✔${l ? ' ' + l : ''}</span>` : l ? `<span class="badge">${l}</span>` : '';
-    return `<div class="pair ${cls} ${q ? (hit ? 'hit' : 'dim') : ''}" title="Duo ${d.index + 1} : ${esc(duoName(d))}${l ? ` · ${l} défaite(s)` : ''}">
+    return `<div class="pair ${cls} ${q ? (hit ? 'hit' : 'dim') : ''}" data-duo="${d.index}" title="Duo ${d.index + 1} : ${esc(duoName(d))}${l ? ` · ${l} défaite(s)` : ''}">
       <span class="idx">${d.index + 1}</span>${badge}
       <div class="imgs">${d.champs.map((k) => `<img loading="lazy" src="${icon(k)}" alt="">`).join('')}</div>
       <div class="n">${esc(duoName(d))}</div></div>`;
   }).join('');
+  document.querySelectorAll('#grid .pair').forEach((el) => (el.onclick = () => openDuo(Number(el.dataset.duo))));
 }
 
 function renderHistory() {
@@ -181,11 +173,11 @@ function renderHistory() {
   }
   const role = (r) => r ? `<img src="${icon(r.champ)}">${esc(champ(r.champ).name)} <span class="muted">(${esc(S.players[r.player]?.name)})</span>` : '<span class="muted">?</span>';
   $('#history').innerHTML = `<table>
-    <thead><tr><th>Date</th><th>Duo</th><th>Résultat</th><th>ADC</th><th>Support</th><th>Défaites avant</th><th></th><th></th></tr></thead>
+    <thead><tr><th>Date</th><th>Duo</th><th>Résultat</th><th>ADC</th><th>Support</th><th>Défaites avant</th><th></th></tr></thead>
     <tbody>${games.map((g) => {
       const d = S.duos[g.duoIndex];
       const before = S.games.slice(0, S.games.indexOf(g)).filter((x) => x.duoIndex === g.duoIndex && !x.win).length;
-      return `<tr>
+      return `<tr data-duo="${g.duoIndex}" class="clickable">
         <td>${fmtDate(g.date)}</td>
         <td>#${g.duoIndex + 1} ${esc(d ? duoName(d) : '?')}${g.blocked?.length ? ` <span class="tag" title="Duo actuel indisponible">⏭ ${esc(g.blocked.map((k) => champ(k).name).join(', '))} pris/banni</span>` : ''}</td>
         <td class="${g.win ? 'res-win' : 'res-loss'}">${g.win ? 'Victoire' : 'Défaite'}</td>
@@ -193,89 +185,20 @@ function renderHistory() {
         <td>${role(g.roles?.support)}</td>
         <td>${g.win ? before : ''}</td>
         <td><span class="tag" title="${esc(g.matchId || '')}">${g.source === 'auto' ? 'Riot' : 'manuel'}</span></td>
-        <td><button class="del" data-id="${esc(g.id)}" title="Supprimer cette partie">🗑</button></td>
       </tr>`;
     }).join('')}</tbody></table>`;
-  document.querySelectorAll('.del').forEach((b) => (b.onclick = async () => {
-    if (!confirm('Supprimer cette partie ? (la progression sera recalculée)')) return;
-    try { setState(await api('/api/delete-game', { id: b.dataset.id })); } catch (err) { toast(err.message, true); }
-  }));
+  document.querySelectorAll('#history tr[data-duo]').forEach((tr) => (tr.onclick = () => openDuo(Number(tr.dataset.duo))));
 }
 
 function renderSyncStatus() {
   const el = $('#syncStatus');
-  if (!S.riotKeyConfigured) { el.textContent = 'Pas de clé API Riot : saisie manuelle uniquement'; el.className = 'sync-status'; return; }
+  if (!S.riotKeyConfigured) { el.textContent = 'Pas de clé API Riot : ajoute-la dans les réglages'; el.className = 'sync-status'; return; }
   if (!S.lastSync) { el.textContent = 'Jamais synchronisé'; el.className = 'sync-status'; return; }
   el.textContent = `Synchro ${fmtDate(S.lastSync.at)} : ${S.lastSync.message}`;
   el.className = `sync-status${S.lastSync.ok ? '' : ' err'}`;
 }
 
 // ------------------------------------------------------------------ actions
-
-function openResult(win) {
-  pending = { win, duoIndex: S.currentIndex };
-  $('#resultTitle').textContent = win ? '✔ Victoire !' : '✖ Défaite';
-  $('#resultTitle').style.color = win ? 'var(--win)' : 'var(--loss)';
-  // Choix du duo : l'actuel, ou un suivant non validé si un champion était banni / pris en face.
-  const doneSet = new Set(S.doneDuos);
-  const options = S.duos.filter((d) => !doneSet.has(d.index)).slice(0, 15)
-    .map((d, i) => `<option value="${d.index}">#${d.index + 1} ${esc(duoName(d))}${i === 0 ? ' (duo actuel)' : ''}</option>`).join('');
-  $('#resultDuo').innerHTML = `<p class="muted">Duo joué <span class="small">(change-le si un champion du duo actuel était banni ou pris en face)</span></p>
-    <div class="row"><select id="duoSel">${options}</select></div>`;
-  $('#duoSel').onchange = () => { pending.duoIndex = Number($('#duoSel').value); renderChampPick(); };
-  renderChampPick();
-  $('#dlgResult').showModal();
-}
-
-function renderChampPick() {
-  const d = S.duos[pending.duoIndex];
-  pending.champs = d.free || d.trio ? [] : [...d.champs];
-  const pick = $('#resultChampPick');
-  if (d.free || d.trio) {
-    const opts = (list) => list.map((k) => `<option value="${k}">${esc(champ(k).name)}</option>`).join('');
-    const first = d.trio ? d.champs : [d.champs[0]];
-    const second = d.trio ? d.champs : S.champions.map((c) => c.key).filter((k) => k !== d.champs[0]);
-    pick.innerHTML = `<p class="muted">Champions joués</p><div class="row"><select id="pc1">${opts(first)}</select> + <select id="pc2">${opts(second)}</select></div>`;
-    if (d.trio) $('#pc2').value = d.champs[1];
-    const upd = () => { pending.champs = [$('#pc1').value, $('#pc2').value]; renderRoles(); };
-    $('#pc1').onchange = upd; $('#pc2').onchange = upd;
-    upd();
-  } else {
-    pick.innerHTML = '';
-    renderRoles();
-  }
-}
-
-function renderRoles() {
-  const [a, b] = pending.champs;
-  const p = S.players.map((x) => esc(x.name));
-  const opt = (val, adcP, adcC, supC) => `<label class="role-opt"><input type="radio" name="role" value="${val}">
-    <img src="${icon(adcC)}"> <b>${p[adcP]}</b>&nbsp;ADC ${esc(champ(adcC).name)}
-    &nbsp;·&nbsp;<img src="${icon(supC)}"> <b>${p[1 - adcP]}</b>&nbsp;support ${esc(champ(supC).name)}</label>`;
-  $('#resultRoles').innerHTML = [
-    opt('0a', 0, a, b), opt('0b', 0, b, a), opt('1a', 1, a, b), opt('1b', 1, b, a),
-    '<label class="role-opt"><input type="radio" name="role" value="" checked> Je ne précise pas</label>',
-  ].join('');
-}
-
-$('#formResult').addEventListener('submit', async (e) => {
-  if (e.submitter?.value !== 'ok') return;
-  const v = document.querySelector('input[name="role"]:checked')?.value || '';
-  const body = { win: pending.win, champs: pending.champs, duoIndex: pending.duoIndex };
-  if (v) {
-    body.adcPlayer = Number(v[0]);
-    body.adcChamp = v[1] === 'a' ? pending.champs[0] : pending.champs[1];
-  }
-  try {
-    setState(await api('/api/manual', body));
-    toast(pending.win ? 'GG ! Duo validé 🎉' : 'Défaite enregistrée, on retente !');
-  } catch (err) { toast(err.message, true); }
-});
-
-async function undo() {
-  if (!confirm('Annuler la dernière partie enregistrée ?')) return;
-  try { setState(await api('/api/undo', {})); toast('Dernière partie annulée.'); } catch (err) { toast(err.message, true); }
-}
 
 async function doSync() {
   const btn = $('#btnSync');
@@ -390,3 +313,75 @@ for (const id of ['#btnSync', '#btnSettings']) {
   // rafraîchit l'affichage régulièrement (la synchro auto tourne côté serveur)
   setInterval(() => { if (!document.querySelector('dialog[open]')) load(); }, 30000);
 })();
+
+// ------------------------------------------------------------------ fiche d'un duo
+
+const itemImg = (id) => (id ? `<img class="item" src="${DD}/cdn/${S.version}/img/item/${id}.png" alt="">` : '<span class="item empty"></span>');
+const spellImg = (id) => { const x = S.spells[String(id)]; return x ? `<img class="spell" title="${esc(x.name)}" src="${DD}/cdn/${S.version}/img/spell/${x.img}">` : ''; };
+const runeImg = (id) => { const x = S.runes[String(id)]; return x ? `<img class="rune" title="${esc(x.name)}" src="${DD}/cdn/img/${x.icon}">` : ''; };
+const fmtDur = (sec) => (sec ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : '–');
+const kdaRatio = (k, d, a) => (d ? ((k + a) / d).toFixed(2) : 'Parfait');
+const fmtK = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n ?? '–'));
+
+function openDuo(index) {
+  const d = S.duos[index];
+  if (!d) return;
+  const games = S.games.filter((g) => g.duoIndex === index);
+  const wins = games.filter((g) => g.win);
+  const done = S.doneDuos.includes(index);
+  const status = done ? `<span class="res-win">✔ Validé le ${fmtDate(wins[0].date)}</span>`
+    : index === S.currentIndex ? '<span style="color:var(--gold2)">● Duo actuel</span>'
+    : games.length ? '<span class="res-loss">● Commencé en avance</span>' : '<span class="muted">À venir</span>';
+  const totalSec = games.reduce((t, g) => t + (g.duration || 0), 0);
+
+  // Stats par champion (avec qui l'a joué et dans quel rôle).
+  const perChamp = d.champs.map((k) => {
+    const rows = [];
+    for (const g of games) for (const [i, p] of (g.players || []).entries()) if (p.champ === k) rows.push({ g, p, i });
+    if (!rows.length) return `<div class="cstat"><img src="${icon(k)}"><div><b>${esc(champ(k).name)}</b><div class="muted small">Pas encore de détail</div></div></div>`;
+    const sum = (f) => rows.reduce((t, r) => t + (f(r) || 0), 0);
+    const n = rows.length;
+    const by = {};
+    for (const r of rows) { const who = S.players[r.i]?.name || '?'; const role = r.p.position === 'BOTTOM' ? 'ADC' : r.p.position === 'UTILITY' ? 'support' : '?'; by[`${who} ${role}`] = (by[`${who} ${role}`] || 0) + 1; }
+    const csMin = sum((r) => r.p.cs) / Math.max(1, sum((r) => r.g.duration) / 60);
+    return `<div class="cstat"><img src="${icon(k)}"><div>
+      <b>${esc(champ(k).name)}</b> <span class="muted small">${Object.entries(by).map(([w, c]) => `${esc(w)} ×${c}`).join(' · ')}</span>
+      <div class="small">KDA moyen <b>${(sum((r) => r.p.kills) / n).toFixed(1)} / ${(sum((r) => r.p.deaths) / n).toFixed(1)} / ${(sum((r) => r.p.assists) / n).toFixed(1)}</b>
+      (${kdaRatio(sum((r) => r.p.kills), sum((r) => r.p.deaths), sum((r) => r.p.assists))}) · ${csMin.toFixed(1)} CS/min · ${fmtK(Math.round(sum((r) => r.p.damage) / n))} dégâts · ${Math.round(sum((r) => r.p.vision) / n)} vision</div></div></div>`;
+  }).join('');
+
+  const playerLine = (p, i) => `<div class="pline">
+      <img class="pchamp" src="${icon(p.champ)}" title="${esc(champ(p.champ).name)}">
+      <div class="spells">${spellImg(p.spells?.[0])}${spellImg(p.spells?.[1])}</div>
+      <div class="spells">${runeImg(p.keystone)}${runeImg(p.secondary)}</div>
+      <div class="pinfo"><b>${esc(S.players[i]?.name)}</b> <span class="muted small">${p.position === 'BOTTOM' ? 'ADC' : p.position === 'UTILITY' ? 'Support' : ''}</span>
+        <div class="small">${p.kills}/${p.deaths}/${p.assists} <span class="muted">(${kdaRatio(p.kills, p.deaths, p.assists)})</span> · ${p.cs} CS · ${fmtK(p.damage)} dégâts · ${fmtK(p.gold)} or${p.pentas ? ' · 🔥 PENTA' : ''}</div></div>
+      <div class="items">${(p.items || []).map(itemImg).join('')}</div>
+    </div>`;
+
+  const gamesHtml = games.length ? [...games].reverse().map((g) => `
+    <div class="game ${g.win ? 'gwin' : 'gloss'}">
+      <div class="ghead">
+        <b class="${g.win ? 'res-win' : 'res-loss'}">${g.win ? 'Victoire' : 'Défaite'}</b>
+        <span class="muted small">${fmtDate(g.date)} · ${fmtDur(g.duration)} · ${QUEUES[g.queueId] || ''}</span>
+        ${g.vs?.length ? `<span class="small muted">contre ${g.vs.map((k) => `<img class="mini" src="${icon(k)}" title="${esc(champ(k).name)}">`).join('')}</span>` : ''}
+        ${g.blocked?.length ? `<span class="tag">⏭ ${esc(g.blocked.map((k) => champ(k).name).join(', '))} pris/banni</span>` : ''}
+      </div>
+      ${g.players ? g.players.map(playerLine).join('') : `<div class="small muted">${g.kda ? g.kda.map((x, i) => `${esc(S.players[i]?.name)} ${x}`).join(' · ') : 'Pas de détail pour cette partie'}</div>`}
+    </div>`).join('') : '<div class="empty">Aucune partie jouée sur ce duo pour l\'instant.</div>';
+
+  $('#duoBody').innerHTML = `
+    <div class="dhead">
+      ${d.champs.map((k) => `<img src="${icon(k)}">`).join('')}
+      <div><h3>#${index + 1} ${esc(duoName(d))}</h3><div>${status}</div></div>
+    </div>
+    <div class="dstats">
+      <div class="stat"><div class="l">Parties</div><div class="v">${games.length}</div></div>
+      <div class="stat"><div class="l">V / D</div><div class="v"><span class="res-win">${wins.length}</span> / <span class="res-loss">${games.length - wins.length}</span></div></div>
+      <div class="stat"><div class="l">Winrate</div><div class="v">${games.length ? Math.round((wins.length / games.length) * 100) + ' %' : '–'}</div></div>
+      <div class="stat"><div class="l">Temps de jeu</div><div class="v">${totalSec ? `${Math.floor(totalSec / 3600)}h${String(Math.round((totalSec % 3600) / 60)).padStart(2, '0')}` : '–'}</div><div class="s">${games.length ? 'moy. ' + fmtDur(Math.round(totalSec / games.length)) : ''}</div></div>
+    </div>
+    <h4>Par champion</h4>${perChamp}
+    <h4>Parties</h4>${gamesHtml}`;
+  $('#dlgDuo').showModal();
+}

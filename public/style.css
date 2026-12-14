@@ -150,3 +150,31 @@ pre { white-space: pre-wrap; margin: 6px 0 0; }
   .champ-big, .champ-big img { width: 130px; } .champ-big img { height: 236px; }
   .stat.wide { grid-column: auto; }
 }
+
+/* ---------- Fiche d'un duo ---------- */
+.pair { cursor: pointer; }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td { background: rgba(200, 170, 110, .05); }
+dialog.wide { width: min(980px, 96vw); max-height: 92vh; }
+.dhead { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.dhead img { width: 64px; height: 64px; border-radius: 10px; border: 2px solid var(--gold); }
+.dhead h3 { margin: 0 0 4px; }
+.dstats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 8px; }
+.dstats .v { font-size: 22px; }
+dialog h4 { color: var(--gold); margin: 16px 0 8px; font-size: 14px; text-transform: uppercase; letter-spacing: .08em; }
+.cstat { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 6px; }
+.cstat img { width: 40px; height: 40px; border-radius: 8px; }
+.game { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; background: #0c121b; }
+.game.gwin { border-left-color: var(--win); }
+.game.gloss { border-left-color: var(--loss); }
+.ghead { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 4px; }
+.mini { width: 22px; height: 22px; border-radius: 4px; vertical-align: middle; margin-left: 3px; }
+.pline { display: flex; align-items: center; gap: 8px; padding: 4px 0; flex-wrap: wrap; }
+.pchamp { width: 40px; height: 40px; border-radius: 8px; }
+.spells { display: grid; gap: 2px; }
+.spell, .rune { width: 19px; height: 19px; border-radius: 4px; display: block; }
+.rune { background: #000; border-radius: 50%; }
+.pinfo { min-width: 260px; flex: 1; }
+.items { display: flex; gap: 3px; }
+.item { width: 28px; height: 28px; border-radius: 5px; border: 1px solid var(--line); display: inline-block; background: #111823; }
+@media (max-width: 760px) { .dstats { grid-template-columns: repeat(2, 1fr); } }

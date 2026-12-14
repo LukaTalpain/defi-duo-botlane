@@ -8,7 +8,7 @@
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const collator = new Intl.Collator('fr', { sensitivity: 'base', ignorePunctuation: true });
 
-export const RULES_VERSION = 2; // changer ce nombre relance l'import des parties Riot
+export const RULES_VERSION = 3; // changer ce nombre relance l'import des parties Riot
 
 export const DEFAULT_STATE = {
   rulesVersion: RULES_VERSION,
@@ -42,16 +42,25 @@ export function createApp(store, opts = {}) {
 
   async function refreshChampions(force = false) {
     let champions = (await store.getChamps()) || { version: null, list: [], checkedAt: 0 };
-    if (!force && champions.list.length && Date.now() - (champions.checkedAt || 0) < 6 * 3600 * 1000) return champions;
+    if (!force && champions.list.length && champions.runes && Date.now() - (champions.checkedAt || 0) < 6 * 3600 * 1000) return champions;
     try {
       const versions = await (await fetch(`${DDRAGON}/api/versions.json`)).json();
       const version = versions[0];
-      if (version !== champions.version || !champions.list.length) {
+      if (version !== champions.version || !champions.list.length || !champions.runes) {
         const data = await (await fetch(`${DDRAGON}/cdn/${version}/data/${LOCALE}/champion.json`)).json();
         const list = Object.values(data.data)
           .map((c) => ({ id: c.id, key: String(c.key), name: c.name }))
           .sort((a, b) => collator.compare(a.name, b.name));
-        champions = { version, list };
+        // Sorts d'invocateur et runes, pour afficher les builds.
+        const sp = await (await fetch(`${DDRAGON}/cdn/${version}/data/${LOCALE}/summoner.json`)).json();
+        const spells = Object.fromEntries(Object.values(sp.data).map((x) => [String(x.key), { name: x.name, img: x.image.full }]));
+        const rr = await (await fetch(`${DDRAGON}/cdn/${version}/data/${LOCALE}/runesReforged.json`)).json();
+        const runes = {};
+        for (const style of rr) {
+          runes[style.id] = { name: style.name, icon: style.icon };
+          for (const slot of style.slots) for (const r of slot.runes) runes[r.id] = { name: r.name, icon: r.icon };
+        }
+        champions = { version, list, spells, runes };
       }
       champions.checkedAt = Date.now();
       await store.putChamps(champions);
@@ -188,6 +197,28 @@ export function createApp(store, opts = {}) {
     return riot;
   }
 
+  // Ce qu'on garde de chaque joueur pour la fiche du duo.
+  function playerDetails(x) {
+    const perks = x.perks?.styles || [];
+    return {
+      champ: String(x.championId),
+      position: x.teamPosition || '',
+      kills: x.kills, deaths: x.deaths, assists: x.assists,
+      level: x.champLevel,
+      cs: (x.totalMinionsKilled || 0) + (x.neutralMinionsKilled || 0),
+      gold: x.goldEarned,
+      damage: x.totalDamageDealtToChampions,
+      taken: x.totalDamageTaken,
+      vision: x.visionScore,
+      items: [x.item0, x.item1, x.item2, x.item3, x.item4, x.item5, x.item6].map((i) => i || 0),
+      spells: [x.summoner1Id, x.summoner2Id],
+      keystone: perks[0]?.selections?.[0]?.perk || 0,
+      secondary: perks[1]?.style || 0,
+      pentas: x.pentaKills || 0,
+      firstBlood: !!x.firstBloodKill,
+    };
+  }
+
   async function puuidOf(riot, riotId) {
     const [gameName, tagLine] = String(riotId).split('#');
     if (!gameName || !tagLine) throw new Error(`Riot ID invalide : "${riotId}" (format attendu : Pseudo#TAG)`);
@@ -267,6 +298,11 @@ export function createApp(store, opts = {}) {
           source: 'auto',
           duration: info.gameDuration,
           kda: ps.map((x) => `${x.kills}/${x.deaths}/${x.assists}`),
+          queueId: info.queueId,
+          players: ps.map(playerDetails),
+          // Botlane adverse (si Riot l'a détectée)
+          vs: info.participants.filter((x) => x.teamId !== ps[0].teamId && ['BOTTOM', 'UTILITY'].includes(x.teamPosition))
+            .sort((a, b) => (a.teamPosition === 'BOTTOM' ? -1 : 1)).map((x) => String(x.championId)),
           skipped, // duos sautés car bannis / pris en face
           blocked: skipped.length ? [...new Set(skipped.flatMap((i) => duos[i].champs.filter((k) => unavailable.has(k))))] : [],
         };
@@ -296,6 +332,8 @@ export function createApp(store, opts = {}) {
     return {
       version: champions.version,
       champions: champions.list,
+      spells: champions.spells || {},
+      runes: champions.runes || {},
       players: state.players,
       settings: state.settings,
       startedAt: state.startedAt,
@@ -363,38 +401,6 @@ export function createApp(store, opts = {}) {
       if (syncing) await syncing;
       syncing = sync(state);
       try { return { save: true, extra: { report: await syncing } }; } finally { syncing = null; }
-    },
-
-    'POST /api/manual': async (state, body) => {
-      const { duos, currentIndex, doneDuos } = computeProgress(state);
-      // Par défaut le duo actuel ; sinon un duo plus loin (si le duo actuel était banni ou pris en face).
-      const target = body.duoIndex === undefined || body.duoIndex === null ? currentIndex : Number(body.duoIndex);
-      const duo = duos[target];
-      if (!duo) throw httpError(400, 'Le défi est terminé !');
-      if (doneDuos.includes(target)) throw httpError(400, 'Ce duo est déjà validé.');
-      let champs = (body.champs || []).map(String);
-      if (champs.length !== 2 || !matchesDuo(duo, champs)) {
-        if (duo.free || duo.trio) throw httpError(400, 'Choisis les deux champions joués.');
-        champs = duo.champs.slice(0, 2);
-      }
-      const adcPlayer = body.adcPlayer === 1 ? 1 : body.adcPlayer === 0 ? 0 : null;
-      const adcChamp = champs.includes(String(body.adcChamp)) ? String(body.adcChamp) : null;
-      const roles = adcPlayer === null || !adcChamp ? null : {
-        adc: { player: adcPlayer, champ: adcChamp },
-        support: { player: 1 - adcPlayer, champ: champs.find((c) => c !== adcChamp) },
-      };
-      state.games.push({ id: newId(), matchId: null, date: Date.now(), duoIndex: target, champs, win: !!body.win, roles, source: 'manual' });
-      return { save: true };
-    },
-
-    'POST /api/undo': async (state) => {
-      state.games.pop();
-      return { save: true }; // la partie reste "traitée" pour que la synchro ne la remette pas
-    },
-
-    'POST /api/delete-game': async (state, body) => {
-      state.games = state.games.filter((g) => g.id !== body.id);
-      return { save: true };
     },
 
     'POST /api/reset': async (state, body) => {

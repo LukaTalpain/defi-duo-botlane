@@ -9,9 +9,9 @@ Ce que l'app affiche :
 - des **stats** : progression en %, parties jouées, winrate, série en cours, défaites moyennes par duo, temps de jeu, qui a été ADC le plus souvent, **duo le plus difficile** ;
 - l'**historique** des victoires (et des défaites si tu coches la case) avec qui jouait ADC / support et sur quel champion.
 
-**Règle du ban / pick adverse** : si un champion du duo actuel est banni ou pris par un autre joueur, vous passez au premier duo suivant non validé, **pour cette partie seulement**. Un duo plus loin peut donc être commencé, voire validé, avant celui qui le précède (ex. Cho'Gath + Cassiopeia). La synchro le vérifie avec les bans et les picks de la partie ; en saisie manuelle, choisis le duo joué dans la liste.
+**Règle du ban / pick adverse** : si un champion du duo actuel est banni ou pris par un autre joueur, vous passez au premier duo suivant non validé, **pour cette partie seulement**. Un duo plus loin peut donc être commencé, voire validé, avant celui qui le précède (ex. Cho'Gath + Cassiopeia). La synchro le vérifie avec les bans et les picks de la partie.
 
-Les parties peuvent être détectées **automatiquement via l'API Riot**, ou saisies **à la main** (boutons Victoire / Défaite).
+Les parties sont détectées **automatiquement via l'API Riot**.
 
 ---
 
@@ -118,17 +118,13 @@ Ne mets jamais `.env`, `.dev.vars` ni le dossier `data/` sur GitHub (ils sont d�
    - les champions joués sont **ceux du duo actuel**, ou d'un duo suivant non validé si tous les duos d'avant étaient bloqués (champion banni ou pris par un autre joueur).
 4. Si oui : défaite → le compteur de ce duo monte ; victoire → ce duo est validé. Les rôles (qui était ADC) sont enregistrés automatiquement.
 
-Si une partie a déjà été saisie à la main, la synchro la complète au lieu de la compter deux fois.
-
 ---
 
-## 5. Saisie manuelle (secours)
+## 5. Fiche d'un duo
 
-Si tu n'as pas de clé valide, ou si Riot a mal détecté vos rôles :
+Clique sur un duo dans la grille (ou sur « 📊 Fiche du duo », ou sur une ligne de l'historique) pour voir : statut, parties, V/D, winrate, temps de jeu, stats par champion (KDA moyen, CS/min, dégâts, vision, qui l'a joué et dans quel rôle) et toutes les parties avec les **builds** (objets, sorts d'invocateur, runes), le KDA, les CS, les dégâts, l'or et la botlane adverse.
 
-- **✔ Victoire** / **✖ Défaite** sous le compteur, puis choisis (facultatif) qui jouait ADC ;
-- **↶ Annuler la dernière partie** en cas d'erreur ;
-- la 🗑 dans l'historique supprime une partie précise (la progression est recalculée).
+Il n'y a pas de saisie manuelle : seules les parties détectées par l'API Riot comptent.
 
 ## 6. Où sont les données
 
@@ -147,7 +143,7 @@ Pour sauvegarder le défi ou le passer à ton pote, copie `data/state.json`.
 | « Clé API refusée (401/403) » | La clé de dev a expiré (24h). Regénère-la sur le portail et recolle-la. |
 | « Introuvable (404) » sur `by-riot-id` | Vérifie le Riot ID, avec le bon `#TAG`, et la région. |
 | « Limite de requêtes » | Trop d'appels d'un coup ; la suite est récupérée à la synchro suivante. |
-| Une partie n'est pas détectée | Riot n'a peut-être pas vu l'un de vous en botlane : décoche « Exiger la botlane » ou saisis-la à la main. |
+| Une partie n'est pas détectée | Riot n'a peut-être pas vu l'un de vous en botlane : décoche « Exiger la botlane », puis change la date de début pour relancer l'import. |
 | Le port 3000 est déjà pris (local) | Mets `PORT=3001` dans `.env`. |
 | « Code secret incorrect » | Vérifie le secret `ADMIN_CODE` dans Settings → Variables and Secrets du Worker (tu peux le redéfinir). |
 | Le déploiement demande un sous-domaine | Choisis un nom pour ton sous-domaine `workers.dev` (Workers & Pages → onglet de droite), puis relance le déploiement. |
