@@ -1,0 +1,11 @@
+{
+  // Configuration Cloudflare Workers (version en ligne)
+  "name": "defi-duo-botlane",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  // Stockage partagé : créé automatiquement au premier "npx wrangler deploy"
+  "kv_namespaces": [{ "binding": "DATA" }],
+  // Synchro Riot automatique toutes les 5 minutes
+  "triggers": { "crons": ["*/5 * * * *"] }
+}

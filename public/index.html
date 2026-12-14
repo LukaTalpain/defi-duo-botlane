@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Défi Duo Botlane</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo">⚔</span>
+      <div>
+        <h1>Défi Duo Botlane</h1>
+        <p class="sub" id="subtitle">Tous les champions, deux par deux, dans l'ordre alphabétique</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span id="syncStatus" class="sync-status"></span>
+      <button id="btnSync" class="btn">⟳ Synchroniser Riot</button>
+      <button id="btnSettings" class="btn ghost">⚙ Réglages</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero card" id="hero"></section>
+
+    <section class="stats" id="stats"></section>
+
+    <section class="card">
+      <div class="section-head">
+        <h2>Tous les duos</h2>
+        <div class="legend">
+          <span><i class="dot done"></i>validé</span>
+          <span><i class="dot current"></i>en cours</span>
+          <span><i class="dot todo"></i>à venir</span>
+          <input id="search" type="search" placeholder="Chercher un champion…">
+        </div>
+      </div>
+      <div class="grid" id="grid"></div>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <h2>Historique</h2>
+        <label class="toggle"><input type="checkbox" id="showLosses"> afficher aussi les défaites</label>
+      </div>
+      <div id="history"></div>
+    </section>
+  </main>
+
+  <!-- Saisie manuelle -->
+  <dialog id="dlgResult">
+    <form method="dialog" id="formResult">
+      <h3 id="resultTitle">Victoire !</h3>
+      <div id="resultChampPick"></div>
+      <p class="muted">Qui jouait ADC ? (facultatif)</p>
+      <div id="resultRoles" class="roles"></div>
+      <menu>
+        <button value="cancel" class="btn ghost">Annuler</button>
+        <button value="ok" class="btn" id="resultOk">Enregistrer</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <!-- Réglages -->
+  <dialog id="dlgSettings">
+    <form method="dialog" id="formSettings">
+      <h3>Réglages</h3>
+      <fieldset>
+        <legend>Joueurs</legend>
+        <div class="row"><input name="p0name" placeholder="Nom joueur 1"><input name="p0riot" placeholder="Riot ID : Pseudo#EUW"></div>
+        <div class="row"><input name="p1name" placeholder="Nom joueur 2"><input name="p1riot" placeholder="Riot ID : Pseudo#EUW"></div>
+      </fieldset>
+      <fieldset>
+        <legend>API Riot</legend>
+        <p class="muted small" id="keyStatus"></p>
+        <div class="row"><input name="riotKey" type="password" placeholder="Coller une nouvelle clé RGAPI-…" autocomplete="off"><button type="button" class="btn ghost" id="btnTest">Tester</button></div>
+        <p class="muted small">La clé est gardée côté serveur et n'est jamais renvoyée à la page.</p>
+        <div class="row">
+          <label>Région
+            <select name="region">
+              <option value="europe">europe (EUW, EUNE, TR, RU)</option>
+              <option value="americas">americas (NA, BR, LAN, LAS)</option>
+              <option value="asia">asia (KR, JP)</option>
+              <option value="sea">sea (OCE, SEA…)</option>
+            </select>
+          </label>
+          <label>Synchro auto toutes les <input name="autoSync" type="number" min="0" max="120" style="width:4em"> min (0 = off)</label>
+        </div>
+        <div class="queues" id="queues"></div>
+        <label class="toggle"><input type="checkbox" name="requireBotlane"> Exiger que vous soyez en botlane (ADC + support)</label>
+        <pre id="testOut" class="muted small"></pre>
+      </fieldset>
+      <fieldset>
+        <legend>Règles</legend>
+        <label>Si le nombre de champions est impair, le dernier joue
+          <select name="oddMode">
+            <option value="wrap">avec le premier champion (on boucle)</option>
+            <option value="free">avec n'importe quel champion</option>
+            <option value="trio">en trio avec les deux précédents</option>
+          </select>
+        </label>
+      </fieldset>
+      <fieldset class="danger">
+        <legend>Zone dangereuse</legend>
+        <button type="button" class="btn danger" id="btnReset">Recommencer le défi à zéro</button>
+      </fieldset>
+      <menu>
+        <button value="cancel" class="btn ghost">Fermer</button>
+        <button value="ok" class="btn">Enregistrer</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
