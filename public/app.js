@@ -258,15 +258,23 @@ async function doSync() {
   const btn = $('#btnSync');
   btn.disabled = true; btn.textContent = '⟳ Synchro…';
   try {
-    const { report, state } = await api('/api/sync', {});
+    const { report, ...state } = await api('/api/sync', {});
     setState(state);
     toast(report.message, !report.ok);
+    // Import en plusieurs fois (limites Riot / Cloudflare) : on enchaîne tout seul.
+    if (report.ok && report.remaining) {
+      clearTimeout(doSync.next);
+      doSync.next = setTimeout(doSync, 75000);
+      toast(`${report.message} Suite automatique dans 75 s (garde la page ouverte, ou la synchro auto prendra le relais).`);
+    }
   } catch (err) { toast(err.message, true); }
   btn.disabled = false; btn.textContent = '⟳ Synchroniser Riot';
 }
 $('#btnSync').onclick = doSync;
 
 // ------------------------------------------------------------------ réglages
+
+const toDateInput = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 function openSettings() {
   const f = $('#formSettings');
@@ -276,6 +284,7 @@ function openSettings() {
   f.autoSync.value = S.settings.autoSyncMinutes;
   f.requireBotlane.checked = S.settings.requireBotlane;
   f.oddMode.value = S.settings.oddMode;
+  f.startDate.value = S.startedAt ? toDateInput(S.startedAt) : '';
   $('#keyStatus').textContent = S.riotKeyConfigured
     ? '✔ Une clé est configurée. Colle une nouvelle clé pour la remplacer.'
     : '✖ Aucune clé configurée.';
@@ -288,7 +297,15 @@ $('#btnSettings').onclick = openSettings;
 
 async function saveSettings() {
   const f = $('#formSettings');
+  // Début du défi : minuit (heure locale) du jour choisi ; inchangé si le jour n'a pas bougé.
+  let startedAt;
+  if (f.startDate.value && f.startDate.value !== toDateInput(S.startedAt)) {
+    const [y, m, d] = f.startDate.value.split('-').map(Number);
+    startedAt = new Date(y, m - 1, d).getTime();
+    if (!confirm(`Analyser toutes les parties depuis le ${f.startDate.value.split('-').reverse().join('/')} ? Les parties déjà détectées seront recalculées.`)) startedAt = undefined;
+  }
   const body = {
+    startedAt,
     players: [0, 1].map((i) => ({ name: f[`p${i}name`].value.trim() || `Joueur ${i + 1}`, riotId: f[`p${i}riot`].value.trim() })),
     settings: {
       region: f.region.value,
@@ -301,6 +318,7 @@ async function saveSettings() {
   let s = await api('/api/settings', body);
   if (f.riotKey.value.trim()) s = await api('/api/riot-key', { key: f.riotKey.value.trim() });
   setState(s);
+  if (startedAt) doSync(); // lance tout de suite l'import
 }
 
 $('#formSettings').addEventListener('submit', async (e) => {

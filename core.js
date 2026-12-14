@@ -182,7 +182,8 @@ export function createApp(store, opts = {}) {
         ids.push(...page);
         if (page.length < 100) break;
       }
-      ids = ids.filter((id) => !processed.has(id)).reverse(); // ordre chronologique
+      const known = new Set(state.games.map((g) => g.matchId).filter(Boolean));
+      ids = ids.filter((id) => !processed.has(id) && !known.has(id)).reverse(); // ordre chronologique
       if (ids.length > MAX_MATCHES) { report.remaining = ids.length - MAX_MATCHES; ids = ids.slice(0, MAX_MATCHES); }
 
       const queues = new Set(state.settings.queues.map(Number));
@@ -277,6 +278,15 @@ export function createApp(store, opts = {}) {
       if (typeof s.requireBotlane === 'boolean') state.settings.requireBotlane = s.requireBotlane;
       if (Number.isFinite(Number(s.autoSyncMinutes))) state.settings.autoSyncMinutes = Math.max(0, Number(s.autoSyncMinutes));
       if (['europe', 'americas', 'asia', 'sea'].includes(s.region)) state.settings.region = s.region;
+      // Nouvelle date de début : on oublie les parties détectées et on réanalyse tout depuis cette date.
+      const start = Number(body.startedAt);
+      if (Number.isFinite(start) && start > 0 && start !== state.startedAt) {
+        if (start < Date.now() - 365 * 24 * 3600 * 1000) throw httpError(400, 'Date de début trop ancienne (1 an max).');
+        state.startedAt = start;
+        state.games = state.games.filter((g) => !g.matchId);
+        state.processedMatchIds = [];
+        state.lastSync = null;
+      }
       return { save: true };
     },
 
@@ -367,7 +377,8 @@ export function createApp(store, opts = {}) {
     const state = await loadState();
     if (!(Number(state.settings.autoSyncMinutes) > 0) || !(await store.getKey()) || !state.players.every((p) => p.riotId)) return null;
     // Respecte l'intervalle choisi (le cron tourne toutes les 5 min).
-    if (state.lastSync && Date.now() - state.lastSync.at < state.settings.autoSyncMinutes * 60 * 1000 - 30 * 1000) return null;
+    // (sauf s'il reste des parties à récupérer : on enchaîne).
+    if (state.lastSync && !state.lastSync.remaining && Date.now() - state.lastSync.at < state.settings.autoSyncMinutes * 60 * 1000 - 30 * 1000) return null;
     const champions = await refreshChampions();
     ensureOrder(state, champions);
     const report = await sync(state);
