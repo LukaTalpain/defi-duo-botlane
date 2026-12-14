@@ -24,41 +24,37 @@ L'app s'héberge **gratuitement sur Cloudflare Workers**. Une fois en ligne :
 
 Le plan gratuit (100 000 requêtes par jour) est très largement suffisant. Pas de carte bancaire.
 
-### Étapes (à faire une seule fois, environ 10 minutes)
+### Étapes (une seule fois, sans terminal)
 
-1. **Installe Node.js** (version « LTS ») : <https://nodejs.org>.
-2. **Crée un compte Cloudflare gratuit** : <https://dash.cloudflare.com/sign-up>, puis confirme ton adresse mail.
-3. **Dézippe** `defi-duo-botlane.zip` et **ouvre un terminal dans le dossier** `defi-duo-botlane` :
-   - Windows : ouvre le dossier dans l'explorateur, clique dans la barre d'adresse, tape `cmd` puis Entrée ;
-   - macOS : clic droit sur le dossier → « Nouveau terminal au dossier ».
-4. Installe l'outil de Cloudflare (une minute) :
-   ```
-   npm install
-   ```
-5. Connecte-toi à Cloudflare (une page s'ouvre dans ton navigateur, clique sur « Allow ») :
-   ```
-   npx wrangler login
-   ```
-6. Mets l'app en ligne :
-   ```
-   npx wrangler deploy
-   ```
-   - Si on te demande de choisir un **sous-domaine `workers.dev`**, choisis un nom (ex. `luka`).
-   - Le stockage des données est créé automatiquement.
-   - À la fin, la commande affiche **ton lien** : `https://defi-duo-botlane.<ton-nom>.workers.dev`. C'est lui que tu envoies à ton pote.
-7. Choisis le **code secret** qui protège les modifications (tape-le quand on te le demande) :
-   ```
-   npx wrangler secret put ADMIN_CODE
-   ```
-8. Ouvre ton lien, clique sur **⚙ Réglages** : mets vos noms, vos deux **Riot ID** et ta **clé API Riot** (voir partie 4). Au premier enregistrement, l'app te demande le code secret ; ton navigateur le retient ensuite.
-9. Envoie le lien **et le code** à ton pote. C'est fini !
+Le code est sur GitHub (dépôt `defi-duo-botlane`). Cloudflare le surveille : **à chaque nouvelle version poussée sur la branche `main`, le site se met à jour tout seul**, et la progression est conservée.
+
+1. **Crée un compte Cloudflare gratuit** : <https://dash.cloudflare.com/sign-up>, puis confirme ton adresse mail.
+2. Dans le tableau de bord Cloudflare : **Compute (Workers) → Workers & Pages → Create application → Import a repository**.
+3. Clique sur **Connect GitHub**, autorise Cloudflare et donne-lui accès au dépôt `defi-duo-botlane`, puis sélectionne-le.
+4. Laisse les réglages proposés (nom du projet `defi-duo-botlane`, commande de déploiement `npx wrangler deploy`, branche `main`) et clique sur **Create and deploy**. Le stockage des données est créé automatiquement.
+5. Quand c'est terminé, ouvre le Worker → **Settings → Variables and Secrets → Add** :
+   - Type : **Secret**, nom : `ADMIN_CODE`, valeur : le code secret que vous utiliserez pour modifier le défi. Enregistre (**Deploy**).
+6. Ton lien est affiché dans l'onglet **Overview** (ou Settings → Domains & Routes) : `https://defi-duo-botlane.<ton-nom>.workers.dev`.
+7. Ouvre le lien, clique sur **⚙ Réglages** : mets vos noms, vos deux **Riot ID** et ta **clé API Riot** (voir partie 4). L'app te demande le code secret au premier enregistrement ; ton navigateur le retient ensuite.
+8. Envoie le lien **et le code** à ton pote. C'est fini !
 
 ### Et après ?
 
-- **Changer la clé Riot** (la clé de dev expire toutes les 24h) : directement dans ⚙ Réglages, pas besoin du terminal.
-- **Mettre à jour l'app** si tu modifies le code : relance `npx wrangler deploy` (les données sont conservées).
-- **Voir les logs** de la synchro auto : `npx wrangler tail`.
-- Si quelqu'un a le lien sans le code, il peut seulement regarder.
+- **Nouvelle version** : un push sur `main` suffit, Cloudflare redéploie en une minute (onglet *Deployments* pour suivre). Les données restent.
+- **Changer la clé Riot** (la clé de dev expire toutes les 24h) : directement dans ⚙ Réglages.
+- **Logs** de la synchro auto : onglet *Logs* du Worker.
+- Quelqu'un qui a le lien sans le code peut seulement regarder.
+
+<details>
+<summary>Alternative : déployer depuis ton PC avec le terminal</summary>
+
+```
+npm install
+npx wrangler login
+npx wrangler deploy
+npx wrangler secret put ADMIN_CODE
+```
+</details>
 
 ## 2. Ou bien : la lancer juste sur ton PC
 
@@ -96,7 +92,7 @@ Au premier lancement, l'app télécharge la liste des champions et **fige l'ordr
 ### Où mettre la clé
 
 - **Le plus simple** : ⚙ Réglages → coller la clé → Enregistrer (ou Tester). Elle est gardée côté serveur (dans le stockage Cloudflare en ligne, ou dans `data/riot-key.txt` en local).
-- **Autre option en ligne** : `npx wrangler secret put RIOT_API_KEY`. **En local** : fichier `.env` (copie `.env.example`).
+- **Autre option en ligne** : un secret `RIOT_API_KEY` dans Settings → Variables and Secrets du Worker. **En local** : fichier `.env` (copie `.env.example`).
 
 Si les deux existent, celle saisie dans l'app est prioritaire.
 
@@ -151,8 +147,8 @@ Pour sauvegarder le défi ou le passer à ton pote, copie `data/state.json`.
 | « Limite de requêtes » | Trop d'appels d'un coup ; la suite est récupérée à la synchro suivante. |
 | Une partie n'est pas détectée | Riot n'a peut-être pas vu l'un de vous en botlane : décoche « Exiger la botlane » ou saisis-la à la main. |
 | Le port 3000 est déjà pris (local) | Mets `PORT=3001` dans `.env`. |
-| « Code secret incorrect » | Vérifie le code choisi avec `npx wrangler secret put ADMIN_CODE` (tu peux le redéfinir). |
-| `wrangler deploy` parle de sous-domaine | Choisis un nom pour ton sous-domaine `workers.dev`, puis relance la commande. |
+| « Code secret incorrect » | Vérifie le secret `ADMIN_CODE` dans Settings → Variables and Secrets du Worker (tu peux le redéfinir). |
+| Le déploiement demande un sous-domaine | Choisis un nom pour ton sous-domaine `workers.dev` (Workers & Pages → onglet de droite), puis relance le déploiement. |
 | La première synchro en ligne s'arrête avant la fin | Le plan gratuit limite chaque exécution à ~35 parties ; la suite est récupérée aux synchros suivantes. |
 
 ## Structure
