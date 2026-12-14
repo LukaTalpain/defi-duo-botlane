@@ -67,6 +67,8 @@ export function createApp(store, opts = {}) {
     const raw = (await store.getState()) || {};
     const state = Object.assign(clone(DEFAULT_STATE), raw);
     state.settings = Object.assign(clone(DEFAULT_STATE.settings), raw.settings || {});
+    // Données d'une ancienne version (sans numéro de règles) : version 1.
+    state.rulesVersion = raw.rulesVersion || (raw.order && raw.order.length ? 1 : RULES_VERSION);
     return state;
   }
 
