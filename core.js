@@ -144,7 +144,7 @@ export function createApp(store, opts = {}) {
           continue;
         }
         if (res.status === 401 || res.status === 403) throw new Error('Clé API refusée (401/403) : elle a sûrement expiré (les clés de dev durent 24h). Mets-en une nouvelle.');
-        if (res.status === 404) throw new Error(`Introuvable (404) : ${url.pathname}`);
+        if (res.status === 404) throw new Error(pathname.includes('by-riot-id') ? 'Riot ID introuvable : vérifie le pseudo, le #TAG et la région.' : `Introuvable (404) : ${url.pathname}`);
         if (!res.ok) throw new Error(`Erreur Riot ${res.status} sur ${url.pathname}`);
         return res.json();
       }
@@ -291,9 +291,12 @@ export function createApp(store, opts = {}) {
     'POST /api/riot-test': async (state) => {
       const riot = await makeRiot(state);
       const out = [];
+      if (!riot.hasKey) return { extra: { message: 'Aucune clé API Riot configurée.' } };
       for (const p of state.players) {
-        try { await puuidOf(riot, p.riotId); out.push(`${p.riotId} : OK`); } catch (e) { out.push(`${p.riotId || p.name} : ${e.message}`); }
+        if (!p.riotId) { out.push(`${p.name} : Riot ID manquant (format Pseudo#TAG)`); continue; }
+        try { await puuidOf(riot, p.riotId); out.push(`${p.riotId} : OK`); } catch (e) { out.push(`${p.riotId} : ${e.message}`); }
       }
+      if (out.some((l) => l.includes('OK'))) out.push('La clé fonctionne.');
       return { extra: { message: out.join('\n') } };
     },
 
