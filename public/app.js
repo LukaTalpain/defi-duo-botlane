@@ -25,7 +25,8 @@ async function api(path, body, retried = false) {
     body: JSON.stringify(body),
   };
   const res = await fetch(path, opts);
-  const data = await res.json();
+  let data;
+  try { data = await res.json(); } catch { throw new Error(`Le serveur ne répond pas correctement (${res.status}). Réessaie dans quelques secondes.`); }
   if (res.status === 401 && !retried) {
     const c = prompt(localStorage.getItem(codeKey) ? 'Code incorrect. Code secret du défi :' : 'Code secret du défi (pour modifier) :');
     if (c) { localStorage.setItem(codeKey, c.trim()); return api(path, body, true); }
@@ -44,6 +45,7 @@ function toast(msg, err = false) {
 }
 
 function setState(s) {
+  if (!s || !Array.isArray(s.champions)) return;
   S = s;
   byKey = Object.fromEntries(S.champions.map((c) => [c.key, c]));
   render();
@@ -325,11 +327,25 @@ $('#showLosses').onchange = renderHistory;
 
 // ------------------------------------------------------------------ démarrage
 
+async function load() {
+  try {
+    setState(await api('/api/state'));
+  } catch (err) {
+    if (!S) $('#hero').innerHTML = `<p class="muted">Chargement impossible : ${esc(err.message)}<br>Nouvel essai automatique dans 5 secondes…</p>`;
+    return false;
+  }
+  return true;
+}
+
+// Tant que les données ne sont pas chargées, les boutons ne font rien.
+for (const id of ['#btnSync', '#btnSettings']) {
+  const btn = $(id);
+  const handler = btn.onclick;
+  btn.onclick = () => (S ? handler() : toast('Données pas encore chargées, patiente un instant.', true));
+}
+
 (async function init() {
-  try { setState(await api('/api/state')); } catch (err) { toast(err.message, true); }
+  while (!(await load())) await new Promise((r) => setTimeout(r, 5000));
   // rafraîchit l'affichage régulièrement (la synchro auto tourne côté serveur)
-  setInterval(async () => {
-    if (document.querySelector('dialog[open]')) return;
-    try { setState(await api('/api/state')); } catch { /* serveur arrêté */ }
-  }, 30000);
+  setInterval(() => { if (!document.querySelector('dialog[open]')) load(); }, 30000);
 })();
