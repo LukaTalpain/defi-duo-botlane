@@ -78,7 +78,8 @@ function renderHero() {
     .map((k) => `<div class="champ-big"><img src="${loading(k)}" alt=""><div class="name">${esc(champ(k).name)}</div></div>`)
     .join('<div class="plus">+</div>');
   const freeHint = d.free ? '<div class="plus">+</div><div class="champ-big"><div class="name muted">n\'importe quel champion</div></div>' : '';
-  const nexts = duos.slice(currentIndex + 1, currentIndex + 4)
+  const doneSet = new Set(S.doneDuos);
+  const nexts = duos.slice(currentIndex + 1).filter((n) => !doneSet.has(n.index)).slice(0, 3)
     .map((n) => `<span>${n.champs.map((k) => `<img src="${icon(k)}" title="${esc(champ(k).name)}">`).join('')} ${esc(duoName(n))}</span>`)
     .join(' · ');
   const players = S.players.map((p) => esc(p.name)).join(' & ');
@@ -87,6 +88,7 @@ function renderHero() {
       <div class="hero-label">Duo actuel · ${currentIndex + 1} / ${duos.length}${d.trio ? ' · trio : jouez-en deux' : ''} · ${players}</div>
       <div class="duo">${champsHtml}${freeHint}</div>
       ${nexts ? `<div class="next">Ensuite : ${nexts}</div>` : ''}
+      ${aheadInfo()}
     </div>
     <div class="hero-side">
       <div class="losses">
@@ -102,6 +104,17 @@ function renderHero() {
   $('#btnWin').onclick = () => openResult(true);
   $('#btnLoss').onclick = () => openResult(false);
   $('#btnUndo').onclick = undo;
+}
+
+// Duos validés ou commencés en avance (le duo actuel était banni ou pris en face).
+function aheadInfo() {
+  const ahead = S.doneDuos.filter((i) => i > S.currentIndex).length;
+  const started = Object.keys(S.lossesByDuo).map(Number).filter((i) => i > S.currentIndex && !S.doneDuos.includes(i)).length;
+  if (!ahead && !started) return '';
+  const parts = [];
+  if (ahead) parts.push(`${ahead} duo${ahead > 1 ? 's' : ''} déjà validé${ahead > 1 ? 's' : ''} en avance`);
+  if (started) parts.push(`${started} commencé${started > 1 ? 's' : ''} en avance`);
+  return `<div class="next">⏭ ${parts.join(' · ')} (champion banni ou pris en face)</div>`;
 }
 
 function computeStats() {
@@ -127,7 +140,7 @@ function computeStats() {
 function renderStats() {
   const st = computeStats();
   const total = S.duos.length;
-  const done = Math.min(S.currentIndex, total);
+  const done = S.doneDuos.length;
   const pct = total ? (done / total) * 100 : 0;
   const wr = S.games.length ? Math.round((st.wins / S.games.length) * 100) : 0;
   const avg = done ? (st.losses / done).toFixed(1) : '–';
@@ -148,7 +161,7 @@ function renderStats() {
 function renderGrid() {
   const q = $('#search').value.trim().toLowerCase();
   $('#grid').innerHTML = S.duos.map((d) => {
-    const cls = d.index < S.currentIndex ? 'done' : d.index === S.currentIndex ? 'current' : 'todo';
+    const cls = S.doneDuos.includes(d.index) ? 'done' : d.index === S.currentIndex ? 'current' : (S.lossesByDuo[d.index] ? 'started' : 'todo');
     const l = S.lossesByDuo[d.index] || 0;
     const hit = q && d.champs.some((k) => champ(k).name.toLowerCase().includes(q));
     const badge = cls === 'done' ? `<span class="badge ok">✔${l ? ' ' + l : ''}</span>` : l ? `<span class="badge">${l}</span>` : '';
@@ -174,7 +187,7 @@ function renderHistory() {
       const before = S.games.slice(0, S.games.indexOf(g)).filter((x) => x.duoIndex === g.duoIndex && !x.win).length;
       return `<tr>
         <td>${fmtDate(g.date)}</td>
-        <td>#${g.duoIndex + 1} ${esc(d ? duoName(d) : '?')}</td>
+        <td>#${g.duoIndex + 1} ${esc(d ? duoName(d) : '?')}${g.blocked?.length ? ` <span class="tag" title="Duo actuel indisponible">⏭ ${esc(g.blocked.map((k) => champ(k).name).join(', '))} pris/banni</span>` : ''}</td>
         <td class="${g.win ? 'res-win' : 'res-loss'}">${g.win ? 'Victoire' : 'Défaite'}</td>
         <td>${role(g.roles?.adc)}</td>
         <td>${role(g.roles?.support)}</td>
@@ -200,12 +213,23 @@ function renderSyncStatus() {
 // ------------------------------------------------------------------ actions
 
 function openResult(win) {
-  const d = S.duos[S.currentIndex];
-  pending = { win, champs: d.free || d.trio ? [] : [...d.champs] };
+  pending = { win, duoIndex: S.currentIndex };
   $('#resultTitle').textContent = win ? '✔ Victoire !' : '✖ Défaite';
   $('#resultTitle').style.color = win ? 'var(--win)' : 'var(--loss)';
+  // Choix du duo : l'actuel, ou un suivant non validé si un champion était banni / pris en face.
+  const doneSet = new Set(S.doneDuos);
+  const options = S.duos.filter((d) => !doneSet.has(d.index)).slice(0, 15)
+    .map((d, i) => `<option value="${d.index}">#${d.index + 1} ${esc(duoName(d))}${i === 0 ? ' (duo actuel)' : ''}</option>`).join('');
+  $('#resultDuo').innerHTML = `<p class="muted">Duo joué <span class="small">(change-le si un champion du duo actuel était banni ou pris en face)</span></p>
+    <div class="row"><select id="duoSel">${options}</select></div>`;
+  $('#duoSel').onchange = () => { pending.duoIndex = Number($('#duoSel').value); renderChampPick(); };
+  renderChampPick();
+  $('#dlgResult').showModal();
+}
 
-  // Duo "libre" ou trio : il faut dire quels champions ont été joués.
+function renderChampPick() {
+  const d = S.duos[pending.duoIndex];
+  pending.champs = d.free || d.trio ? [] : [...d.champs];
   const pick = $('#resultChampPick');
   if (d.free || d.trio) {
     const opts = (list) => list.map((k) => `<option value="${k}">${esc(champ(k).name)}</option>`).join('');
@@ -220,7 +244,6 @@ function openResult(win) {
     pick.innerHTML = '';
     renderRoles();
   }
-  $('#dlgResult').showModal();
 }
 
 function renderRoles() {
@@ -238,14 +261,14 @@ function renderRoles() {
 $('#formResult').addEventListener('submit', async (e) => {
   if (e.submitter?.value !== 'ok') return;
   const v = document.querySelector('input[name="role"]:checked')?.value || '';
-  const body = { win: pending.win, champs: pending.champs };
+  const body = { win: pending.win, champs: pending.champs, duoIndex: pending.duoIndex };
   if (v) {
     body.adcPlayer = Number(v[0]);
     body.adcChamp = v[1] === 'a' ? pending.champs[0] : pending.champs[1];
   }
   try {
     setState(await api('/api/manual', body));
-    toast(pending.win ? 'GG ! Duo suivant 🎉' : 'Défaite enregistrée, on retente !');
+    toast(pending.win ? 'GG ! Duo validé 🎉' : 'Défaite enregistrée, on retente !');
   } catch (err) { toast(err.message, true); }
 });
 

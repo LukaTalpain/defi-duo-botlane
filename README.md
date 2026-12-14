@@ -9,6 +9,8 @@ Ce que l'app affiche :
 - des **stats** : progression en %, parties jouées, winrate, série en cours, défaites moyennes par duo, temps de jeu, qui a été ADC le plus souvent, **duo le plus difficile** ;
 - l'**historique** des victoires (et des défaites si tu coches la case) avec qui jouait ADC / support et sur quel champion.
 
+**Règle du ban / pick adverse** : si un champion du duo actuel est banni ou pris par un autre joueur, vous passez au premier duo suivant non validé, **pour cette partie seulement**. Un duo plus loin peut donc être commencé, voire validé, avant celui qui le précède (ex. Cho'Gath + Cassiopeia). La synchro le vérifie avec les bans et les picks de la partie ; en saisie manuelle, choisis le duo joué dans la liste.
+
 Les parties peuvent être détectées **automatiquement via l'API Riot**, ou saisies **à la main** (boutons Victoire / Défaite).
 
 ---
@@ -113,8 +115,8 @@ Ne mets jamais `.env`, `.dev.vars` ni le dossier `data/` sur GitHub (ils sont d�
 3. Pour chaque nouvelle partie, elle vérifie que :
    - c'est une file prise en compte et pas un remake ;
    - vous étiez **tous les deux dans la même équipe**, en botlane ;
-   - les champions joués sont **exactement ceux du duo actuel** (dans n'importe quel sens).
-4. Si oui : défaite → le compteur monte ; victoire → duo suivant. Les rôles (qui était ADC) sont enregistrés automatiquement.
+   - les champions joués sont **ceux du duo actuel**, ou d'un duo suivant non validé si tous les duos d'avant étaient bloqués (champion banni ou pris par un autre joueur).
+4. Si oui : défaite → le compteur de ce duo monte ; victoire → ce duo est validé. Les rôles (qui était ADC) sont enregistrés automatiquement.
 
 Si une partie a déjà été saisie à la main, la synchro la complète au lieu de la compter deux fois.
 

@@ -8,7 +8,10 @@
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const collator = new Intl.Collator('fr', { sensitivity: 'base', ignorePunctuation: true });
 
+export const RULES_VERSION = 2; // changer ce nombre relance l'import des parties Riot
+
 export const DEFAULT_STATE = {
+  rulesVersion: RULES_VERSION,
   players: [
     { name: 'Joueur 1', riotId: '' },
     { name: 'Joueur 2', riotId: '' },
@@ -69,6 +72,16 @@ export function createApp(store, opts = {}) {
 
   // Fige l'ordre au début ; les nouveaux champions vont à la fin. Renvoie true si modifié.
   function ensureOrder(state, champions) {
+    if (state.rulesVersion !== RULES_VERSION) {
+      // Les règles ont changé : on réanalyse les parties Riot depuis le début du défi.
+      state.rulesVersion = RULES_VERSION;
+      state.games = state.games.filter((g) => !g.matchId);
+      state.processedMatchIds = [];
+      state.lastSync = null;
+      if (!champions.list.length) return true;
+      ensureOrder(state, champions);
+      return true;
+    }
     if (!champions.list.length) return false;
     if (!state.order.length) {
       state.order = champions.list.map((c) => c.key);
@@ -97,18 +110,36 @@ export function createApp(store, opts = {}) {
     return duos.map((d, index) => ({ index, ...d }));
   }
 
-  // Rejoue l'historique : duo actuel, défaites en cours, défaites par duo.
+  // Rejoue l'historique. Règle : un duo est validé par une victoire. Le duo actuel est le premier
+  // duo non validé ; si un de ses champions est banni ou pris en face, on joue le suivant non validé
+  // pour cette partie, donc des duos plus loin peuvent être commencés ou validés dans le désordre.
   function computeProgress(state) {
     const duos = buildDuos(state);
-    let idx = 0;
-    let losses = 0;
+    const done = new Set();
     const lossesByDuo = {};
-    // Ordre d'enregistrement = ordre de progression (indépendant des horloges).
     for (const g of state.games) {
-      if (g.duoIndex !== idx) continue;
-      if (g.win) { idx++; losses = 0; } else { losses++; lossesByDuo[idx] = (lossesByDuo[idx] || 0) + 1; }
+      if (done.has(g.duoIndex) || !duos[g.duoIndex]) continue;
+      if (g.win) done.add(g.duoIndex);
+      else lossesByDuo[g.duoIndex] = (lossesByDuo[g.duoIndex] || 0) + 1;
     }
-    return { duos, currentIndex: idx, currentLosses: losses, lossesByDuo, finished: idx >= duos.length && duos.length > 0 };
+    let idx = duos.findIndex((d) => !done.has(d.index));
+    const finished = duos.length > 0 && idx === -1;
+    if (idx === -1) idx = duos.length;
+    return {
+      duos,
+      currentIndex: idx,
+      currentLosses: lossesByDuo[idx] || 0,
+      lossesByDuo,
+      doneDuos: [...done].sort((x, y) => x - y),
+      finished,
+    };
+  }
+
+  // Un duo est "bloqué" dans une partie si un de ses champions est banni ou joué par quelqu'un d'autre.
+  function isBlocked(duo, unavailable) {
+    const out = duo.champs.filter((k) => unavailable.has(k)).length;
+    if (duo.trio) return out >= 2;
+    return out >= 1;
   }
 
   function matchesDuo(duo, playedKeys) {
@@ -199,11 +230,25 @@ export function createApp(store, opts = {}) {
         const pos = ps.map((x) => x.teamPosition || '');
         if (state.settings.requireBotlane && pos.every(Boolean) && !(pos.includes('BOTTOM') && pos.includes('UTILITY'))) continue;
 
-        const { duos, currentIndex } = computeProgress(state);
-        const duo = duos[currentIndex];
-        if (!duo) break;
+        const { duos, finished, doneDuos } = computeProgress(state);
+        if (finished) break;
         const played = ps.map((x) => String(x.championId));
-        if (!matchesDuo(duo, played)) continue;
+        // Champions indisponibles pour vous : bannis (des deux côtés) ou joués par les 8 autres joueurs.
+        const unavailable = new Set();
+        for (const t of info.teams || []) for (const b of t.bans || []) if (b.championId > 0) unavailable.add(String(b.championId));
+        for (const x of info.participants) if (!puuids.includes(x.puuid)) unavailable.add(String(x.championId));
+        // On parcourt les duos non validés dans l'ordre : on peut sauter un duo seulement s'il est bloqué.
+        const doneSet = new Set(doneDuos);
+        let duo = null;
+        const skipped = [];
+        for (const d of duos) {
+          if (doneSet.has(d.index)) continue;
+          if (matchesDuo(d, played)) { duo = d; break; }
+          if (!isBlocked(d, unavailable)) break;
+          skipped.push(d.index);
+        }
+        if (!duo) continue;
+        const currentIndex = duo.index;
 
         const adcI = pos[0] === 'BOTTOM' || pos[1] === 'UTILITY' ? 0 : pos[1] === 'BOTTOM' || pos[0] === 'UTILITY' ? 1 : null;
         const roles = adcI === null ? null : {
@@ -220,6 +265,8 @@ export function createApp(store, opts = {}) {
           source: 'auto',
           duration: info.gameDuration,
           kda: ps.map((x) => `${x.kills}/${x.deaths}/${x.assists}`),
+          skipped, // duos sautés car bannis / pris en face
+          blocked: skipped.length ? [...new Set(skipped.flatMap((i) => duos[i].champs.filter((k) => unavailable.has(k))))] : [],
         };
         // Déjà saisie à la main ? On la complète au lieu de la compter deux fois.
         const manual = state.games.find((g) => !g.matchId && g.duoIndex === currentIndex && g.win === game.win && Math.abs(g.date - game.date) < 3 * 3600 * 1000);
@@ -317,9 +364,12 @@ export function createApp(store, opts = {}) {
     },
 
     'POST /api/manual': async (state, body) => {
-      const { duos, currentIndex } = computeProgress(state);
-      const duo = duos[currentIndex];
+      const { duos, currentIndex, doneDuos } = computeProgress(state);
+      // Par défaut le duo actuel ; sinon un duo plus loin (si le duo actuel était banni ou pris en face).
+      const target = body.duoIndex === undefined || body.duoIndex === null ? currentIndex : Number(body.duoIndex);
+      const duo = duos[target];
       if (!duo) throw httpError(400, 'Le défi est terminé !');
+      if (doneDuos.includes(target)) throw httpError(400, 'Ce duo est déjà validé.');
       let champs = (body.champs || []).map(String);
       if (champs.length !== 2 || !matchesDuo(duo, champs)) {
         if (duo.free || duo.trio) throw httpError(400, 'Choisis les deux champions joués.');
@@ -331,7 +381,7 @@ export function createApp(store, opts = {}) {
         adc: { player: adcPlayer, champ: adcChamp },
         support: { player: 1 - adcPlayer, champ: champs.find((c) => c !== adcChamp) },
       };
-      state.games.push({ id: newId(), matchId: null, date: Date.now(), duoIndex: currentIndex, champs, win: !!body.win, roles, source: 'manual' });
+      state.games.push({ id: newId(), matchId: null, date: Date.now(), duoIndex: target, champs, win: !!body.win, roles, source: 'manual' });
       return { save: true };
     },
 

@@ -85,7 +85,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 24px 20px 60px; display: grid
 /* ---------- Grille ---------- */
 .legend { display: flex; gap: 14px; align-items: center; color: var(--muted); font-size: 13px; flex-wrap: wrap; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
-.dot.done { background: var(--win); } .dot.current { background: var(--gold); } .dot.todo { background: #3a4558; }
+.dot.done { background: var(--win); } .dot.started { background: var(--loss); } .dot.current { background: var(--gold); } .dot.todo { background: #3a4558; }
 input, select { background: #0c121b; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: inherit; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; }
 .pair {
@@ -100,6 +100,8 @@ input, select { background: #0c121b; color: var(--text); border: 1px solid var(-
 .pair .badge { position: absolute; top: -6px; right: -6px; background: var(--loss); color: #fff; font-size: 11px; font-weight: 700; border-radius: 99px; padding: 1px 6px; }
 .pair.todo img { filter: grayscale(1) brightness(.55); }
 .pair.done { border-color: rgba(63, 182, 123, .6); }
+.pair.started { border-color: rgba(224, 85, 97, .5); }
+.pair.started img { filter: grayscale(.5) brightness(.8); }
 .pair.done .badge.ok { background: var(--win); }
 .pair.current { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(200, 170, 110, .35), 0 0 18px rgba(200, 170, 110, .35); }
 .pair.dim { opacity: .2; }
